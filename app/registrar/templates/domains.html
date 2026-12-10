@@ -4,8 +4,8 @@
 <div class="page-title">
   <h1>My domains</h1>
   <div class="btn-row">
-    <span class="muted">{{ n_active }} of {{ cfg.max_domains }} name{{ 's' if cfg.max_domains != 1 }} used</span>
-    {% if n_active < cfg.max_domains %}<a class="btn teal" href="{{ url_for('home') }}">+ Find a new name</a>{% endif %}
+    <span class="muted">{% if limit is none %}{{ n_active }} name{{ 's' if n_active != 1 }} &middot; no limit{% else %}{{ n_active }} of {{ limit }} name{{ 's' if limit != 1 }} used{% endif %}</span>
+    {% if limit is none or n_active < limit %}<a class="btn teal" href="{{ url_for('home') }}">+ Find a new name</a>{% endif %}
   </div>
 </div>
 
@@ -45,11 +45,11 @@
       {% if d.status == 'approved' %}
         <p class="muted" style="font-size:.88rem">Test it: <code>dig +short {{ d.name }}.{{ d.tld }}</code> or open <code>http://{{ d.name }}.{{ d.tld }}</code></p>
       {% endif %}
-      {% if d.status == 'approved' and cfg.max_records > 0 %}
+      {% if d.status == 'approved' and (rec_limit is none or rec_limit > 0) %}
       {% set my_recs = recs.get(d.id, []) %}
       {% set apex = d.name ~ '.' ~ d.tld %}
       <div class="subs">
-        <h4>Subdomains <span class="muted">{{ my_recs|length }} of {{ cfg.max_records }} used</span></h4>
+        <h4>Subdomains <span class="muted">{% if rec_limit is none %}{{ my_recs|length }} &middot; no limit{% else %}{{ my_recs|length }} of {{ rec_limit }} used{% endif %}</span></h4>
         {% for r in my_recs %}
         <div class="rec">
           <div class="rec-name"><strong>{{ r.label }}</strong>.{{ apex }}
@@ -61,7 +61,7 @@
           </form>
         </div>
         {% endfor %}
-        {% if my_recs|length < cfg.max_records %}
+        {% if rec_limit is none or my_recs|length < rec_limit %}
         <details class="add-rec">
           <summary>+ Add a subdomain</summary>
           <form method="post" action="{{ url_for('add_record', domain_id=d.id) }}">

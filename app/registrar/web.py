@@ -67,6 +67,18 @@ def admin_required(view):
     return wrapped
 
 
+def domain_limit(user=None):
+    """How many names this user may hold. None = unlimited (instructor/admin accounts)."""
+    user = user if user is not None else g.user
+    return None if user["is_admin"] else cfg().max_domains
+
+
+def record_limit(user=None):
+    """How many subdomains this user may add per domain. None = unlimited (instructor/admin accounts)."""
+    user = user if user is not None else g.user
+    return None if user["is_admin"] else cfg().max_records
+
+
 def active_count(user_id):
     return db().execute(
         "SELECT COUNT(*) FROM domains WHERE owner_id=? AND status IN ('pending','approved')", (user_id,)
@@ -101,7 +113,8 @@ def availability(name, tld):
         mine = g.user is not None and row["owner_id"] == g.user["id"]
         return {"tld": tld, "state": "yours" if mine else "taken", "msg": ""}
     if g.user is not None:
-        if active_count(g.user["id"]) >= cfg().max_domains:
+        limit = domain_limit()
+        if limit is not None and active_count(g.user["id"]) >= limit:
             return {"tld": tld, "state": "limit", "msg": limit_message()}
     return {"tld": tld, "state": "available", "msg": ""}
 
@@ -270,7 +283,8 @@ def register(app: Flask):
         for d in rows:
             if d["status"] == "approved":
                 recs[d["id"]] = records_for(d["id"])
-        return render_template("domains.html", domains=rows, recs=recs, n_active=active_count(g.user["id"]))
+        return render_template("domains.html", domains=rows, recs=recs, n_active=active_count(g.user["id"]),
+                               limit=domain_limit(), rec_limit=record_limit())
 
     @app.route("/register", methods=["GET", "POST"])
     @login_required
@@ -299,7 +313,8 @@ def register(app: Flask):
                 try:
                     # check the limit and insert in ONE write transaction, so two quick clicks can't exceed it
                     db().execute("BEGIN IMMEDIATE")
-                    if active_count(g.user["id"]) >= cfg().max_domains:
+                    limit = domain_limit()
+                    if limit is not None and active_count(g.user["id"]) >= limit:
                         db().rollback()
                         flash(limit_message(), "error")
                         return render_template("register.html", name=name, tld=tld, ip=ip, purpose=purpose)
@@ -388,9 +403,11 @@ def register(app: Flask):
         try:
             # limit check, insert and DNS change are one unit: if DNS fails, nothing is kept
             db().execute("BEGIN IMMEDIATE")
-            if db().execute("SELECT COUNT(*) FROM records WHERE domain_id=?", (d["id"],)).fetchone()[0] >= cfg().max_records:
+            rec_limit = record_limit()
+            if rec_limit is not None and db().execute(
+                    "SELECT COUNT(*) FROM records WHERE domain_id=?", (d["id"],)).fetchone()[0] >= rec_limit:
                 db().rollback()
-                flash(f"You can add up to {cfg().max_records} subdomains. Remove one first.", "error")
+                flash(f"You can add up to {rec_limit} subdomains. Remove one first.", "error")
                 return back
             if db().execute("SELECT 1 FROM records WHERE domain_id=? AND label=?", (d["id"], label)).fetchone():
                 db().rollback()

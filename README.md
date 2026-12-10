@@ -14,7 +14,7 @@ and your existing `sandbar.lab` zone is never modified.
                                                                                     sandbar.lab: untouched
 ```
 
-**Rules:** once a name is approved, students can add subdomains such as `blog.mysite.beach` (A records or CNAME aliases within their own domain, `MAX_RECORDS_PER_DOMAIN`, default 5) · one name per student by default (`MAX_DOMAINS_PER_STUDENT`) · every request needs approval · `www.` comes free ·
+**Rules:** instructor (admin) accounts have no limit on names or subdomains · once a name is approved, students can add subdomains such as `blog.mysite.beach` (A records or CNAME aliases within their own domain, `MAX_RECORDS_PER_DOMAIN`, default 5) · one name per student by default (`MAX_DOMAINS_PER_STUDENT`) · every request needs approval · `www.` comes free ·
 names are 3-40 chars of `a-z 0-9 -` · lab infrastructure names are reserved · IPs must be in `10.0.0.0/8`
 (`ALLOWED_NETWORKS`) and outside `DENIED_NETWORKS` (the DNS server is always blocked).
 

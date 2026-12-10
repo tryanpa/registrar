@@ -281,6 +281,33 @@ class AppTests(unittest.TestCase):
             from_env({"REGISTRAR_SECRET_KEY": "x", "DENIED_NETWORKS": "10.0.50.0/24, not-a-network"})
         self.assertIn("DENIED_NETWORKS", str(ctx.exception))
 
+    def test_instructor_has_no_limits(self):
+        self.build_app(MAX_DOMAINS_PER_STUDENT="1", MAX_RECORDS_PER_DOMAIN="1")
+        teacher = self.teacher()
+        for i in range(5):                                          # far beyond the student limit of 1
+            r = self.request_domain(teacher, f"teach-{i}", "beach", f"10.0.20.{10 + i}")
+            self.assertIn(b"Awaiting approval", r.data, i)
+        page = teacher.get("/domains").get_data(as_text=True)
+        self.assertIn("5 names", page)
+        self.assertIn("no limit", page)
+        self.assertNotIn("Limit reached", teacher.get("/?q=anothername").get_data(as_text=True))
+        self.assertIn(b"Awaiting approval", self.request_domain(teacher, "teach-six", "beach", "10.0.20.99").data)
+        # approve one and add more subdomains than the student limit of 1
+        did = self.domain_id("teach-0", "beach")
+        self.post(teacher, f"/admin/domains/{did}/approve", token=self.token(teacher, "/admin"))
+        for label, ip in (("blog", "10.0.20.20"), ("shop", "10.0.20.21"), ("api", "10.0.20.22")):
+            self.assertIn(b"is live", self.add_rec(teacher, did, label, "A", ip).data, label)
+        self.assertIn("3 &middot; no limit", teacher.get("/domains").get_data(as_text=True))
+        # ...while a student in the very same app is still held to both limits
+        alice = self.signup("alice")
+        self.request_domain(alice, "alice-one")
+        self.assertIn(b"up to 1 name.", self.request_domain(alice, "alice-two").data)
+        self.assertIn(b"Limit reached", alice.get("/?q=alice-three").data)
+        adid = self.domain_id("alice-one", "beach")
+        self.post(teacher, f"/admin/domains/{adid}/approve", token=self.token(teacher, "/admin"))
+        self.add_rec(alice, adid, "blog", "A", "10.0.20.50")
+        self.assertIn(b"up to 1 subdomains", self.add_rec(alice, adid, "shop", "A", "10.0.20.51").data)
+
     def test_default_limit_is_one(self):
         self.assertEqual(self.cfg.max_domains, 1)
         alice = self.signup()
